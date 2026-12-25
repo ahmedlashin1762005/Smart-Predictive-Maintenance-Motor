@@ -1,0 +1,28 @@
+# Firebase private credentials (NEVER commit to Git!)
+serviceAccountKey.json
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Generated ML models (recreate with: python train_model.py)
+*.joblib
+
+# Local runtime fault logs
+fault_history.xlsx
+fault_history.csv
+~$fault_history.xlsx
+
+# Proteus temporary backup/workspace files
+*.pdsbak
+*.DBK
+*.Workspace
+Last Loaded *
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

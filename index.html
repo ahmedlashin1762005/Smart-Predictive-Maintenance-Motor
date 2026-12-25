@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<!--
+  =============================================================================
+  File        : motor_pdm_dashboard.html (deploy as index.html on Netlify)
+  Project     : Smart Predictive Maintenance System for Industrial Motors
+  Author      : Ahmed Diaa Rabia Lashin
+  Role        : Third-Year Electronics & Communications Engineering Student
+  Institution : Al-Azhar University, Faculty of Engineering, Cairo, Egypt
+  Academic Yr : 2026-2027 (December 2026)
+  Platform    : HTML5 / CSS3 / JavaScript / Chart.js / Firebase RTDB REST API
+  Description : Responsive real-time IoT monitoring and remote control web
+                dashboard displaying motor sensors, AI fault status, trends,
+                fault history logs, Demo Mode, and remote E-STOP / RESET
+                command buttons via /motor/command.json.
+  =============================================================================
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Motor PdM — لوحة المراقبة والتنبؤ بالأعطال</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111a2e;
+      --card-border: #1e2d4d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px;
+      min-height: 100vh;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px 20px;
+      margin-bottom: 16px;
+    }
+    .header h1 { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    input.db-url {
+      background: #0a1020;
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      width: 280px;
+      font-size: 0.8rem;
+      direction: ltr;
+    }
+    button {
+      background: #1e3a8a;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.97); }
+    button.btn-demo { background: #475569; }
+    button.btn-demo.active { background: var(--green); color: #052e16; font-weight: 700; }
+    button.btn-alert { background: #7c2d12; }
+    button.btn-alert.active { background: var(--amber); color: #1f1300; font-weight: 700; }
+
+    /* Remote Control Panel */
+    .cmd-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 12px 18px;
+      margin-bottom: 16px;
+    }
+    .cmd-info { display: flex; flex-direction: column; gap: 2px; }
+    .cmd-title { font-size: 0.95rem; font-weight: 700; }
+    .cmd-status { font-size: 0.82rem; color: var(--muted); }
+    .cmd-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    button.btn-estop {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      font-size: 0.95rem;
+      font-weight: 800;
+      padding: 10px 22px;
+      border: 1px solid #f87171;
+      border-radius: 10px;
+      letter-spacing: 0.3px;
+    }
+    button.btn-reset {
+      background: linear-gradient(135deg, #059669, #065f46);
+      font-size: 0.95rem;
+      font-weight: 800;
+      padding: 10px 22px;
+      border: 1px solid #34d399;
+      border-radius: 10px;
+      letter-spacing: 0.3px;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--card-border);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
+    .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .alert-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--red);
+      color: #fecaca;
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 16px;
+      font-weight: 600;
+      animation: pulse 1.2s infinite;
+    }
+    .alert-banner.show { display: flex; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 18px 2px rgba(239, 68, 68, 0.25); }
+    }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 15px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.82rem; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 1.9rem; font-weight: 800; direction: ltr; text-align: right; }
+    .kpi-unit { font-size: 0.9rem; color: var(--muted); font-weight: 500; margin-right: 4px; }
+    .bar { height: 6px; background: #1e293b; border-radius: 999px; margin-top: 10px; overflow: hidden; }
+    .bar > div { height: 100%; border-radius: 999px; transition: width 0.35s ease, background 0.35s ease; }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      direction: ltr;
+    }
+    .badge.normal { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+    .badge.warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+    .badge.danger { background: rgba(239, 68, 68, 0.22); color: #f87171; border: 1px solid #ef4444; }
+
+    .ai-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .ai-row { grid-template-columns: 1fr 1fr; } }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .chart-card h3 { font-size: 0.92rem; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+    .chart-wrap { position: relative; height: 210px; }
+
+    .log-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .log-header h3 { font-size: 0.98rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--card-border); }
+    th { color: var(--muted); font-weight: 600; background: #0f172a; }
+    td.num { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
+    .empty-row { color: var(--muted); text-align: center !important; padding: 18px !important; }
+    .footer-note { color: var(--muted); font-size: 0.78rem; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div>
+      <h1>⚙️ Smart Motor PdM — لوحة المراقبة والتنبؤ بالأعطال</h1>
+      <div class="subtitle">Proteus + Arduino Uno + scikit-learn AI + LabVIEW SCADA + Firebase IoT</div>
+    </div>
+    <div class="controls">
+      <span class="conn-pill"><span id="connDot" class="dot"></span><span id="connText">جاري الاتصال...</span></span>
+      <input id="dbUrl" class="db-url" type="text" value="https://smart-in-test-mode-default-rtdb.firebaseio.com/" />
+      <button id="btnApply">اتصال</button>
+      <button id="btnDemo" class="btn-demo">وضع التجربة (Demo)</button>
+      <button id="btnNotify" class="btn-alert">🔔 تفعيل الإشعارات</button>
+    </div>
+  </header>
+
+  <!-- Remote Control Panel -->
+  <section class="cmd-bar">
+    <div class="cmd-info">
+      <span class="cmd-title">🎮 التحكم عن بُعد في المحرك (Remote Control)</span>
+      <span id="cmdStatus" class="cmd-status">جاهز لإرسال أوامر E-STOP و RESET عبر Firebase إلى Arduino/Proteus.</span>
+    </div>
+    <div class="cmd-buttons">
+      <button id="btnEstop" class="btn-estop">🛑 E-STOP (إيقاف طوارئ)</button>
+      <button id="btnReset" class="btn-reset">🔄 RESET (إعادة تشغيل)</button>
+    </div>
+  </section>
+
+  <div id="alertBanner" class="alert-banner">
+    <span id="alertText">⚠️ تنبيه خطر على المحرك!</span>
+    <span id="alertMeta" style="direction:ltr; font-size:0.85rem;"></span>
+  </div>
+
+  <!-- Sensor KPIs -->
+  <section class="status-strip">
+    <div class="kpi">
+      <div class="kpi-label"><span>درجة الحرارة (LM35)</span><span>الحد الأقصى 85°C</span></div>
+      <div class="kpi-val" id="valTemp">--<span class="kpi-unit">°C</span></div>
+      <div class="bar"><div id="barTemp" style="width:0%; background:var(--amber);"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>التيار / الحمل (I)</span><span>الحد الأقصى 16A</span></div>
+      <div class="kpi-val" id="valCurr">--<span class="kpi-unit">A</span></div>
+      <div class="bar"><div id="barCurr" style="width:0%; background:var(--blue);"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>الاهتزاز (Vibration)</span><span>الحد الأقصى 7.5 mm/s</span></div>
+      <div class="kpi-val" id="valVib">--<span class="kpi-unit">mm/s</span></div>
+      <div class="bar"><div id="barVib" style="width:0%; background:var(--purple);"></div></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>سرعة الدوران (RPM)</span><span>0–1800</span></div>
+      <div class="kpi-val" id="valRpm">--<span class="kpi-unit">RPM</span></div>
+      <div class="bar"><div id="barRpm" style="width:0%; background:var(--green);"></div></div>
+    </div>
+  </section>
+
+  <!-- AI & Actuators Status -->
+  <section class="ai-row">
+    <div class="kpi">
+      <div class="kpi-label"><span>توقع الذكاء الاصطناعي (AI Fault Status)</span><span id="lastUpdate">--:--:--</span></div>
+      <div style="margin-top:6px;"><span id="faultBadge" class="badge normal">Waiting...</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>دقة الثقة (Confidence)</span><span>Random Forest</span></div>
+      <div class="kpi-val" id="valConf">--<span class="kpi-unit">%</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>مروحة التبريد (Relay D10)</span><span>تعمل عند ≥55°C</span></div>
+      <div style="margin-top:8px;"><span id="fanBadge" class="badge normal">OFF</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>كشف الشذوذ / الطوارئ</span><span>Isolation Forest</span></div>
+      <div style="margin-top:8px;"><span id="anomBadge" class="badge normal">Normal</span></div>
+    </div>
+  </section>
+
+  <!-- Live Charts -->
+  <section class="charts-grid">
+    <div class="chart-card">
+      <h3>📈 درجة الحرارة (°C)</h3>
+      <div class="chart-wrap"><canvas id="chartTemp"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>⚡ التيار / الحمل (A)</h3>
+      <div class="chart-wrap"><canvas id="chartCurr"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>〰️ الاهتزاز (mm/s)</h3>
+      <div class="chart-wrap"><canvas id="chartVib"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>🔄 سرعة الدوران (RPM)</h3>
+      <div class="chart-wrap"><canvas id="chartRpm"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Fault History Table -->
+  <section class="log-card">
+    <div class="log-header">
+      <h3>🚨 سجل الأعطال والتنبيهات (Fault History)</h3>
+      <button id="btnClearLog" class="btn-demo">مسح السجل</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>الوقت</th>
+          <th>نوع العطل</th>
+          <th>الحرارة (°C)</th>
+          <th>التيار (A)</th>
+          <th>الاهتزاز (mm/s)</th>
+          <th>RPM</th>
+          <th>الثقة (%)</th>
+        </tr>
+      </thead>
+      <tbody id="logBody">
+        <tr><td colspan="7" class="empty-row">لا توجد أعطال مسجّلة بعد — المراقبة مستمرة...</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="footer-note">
+    تقرأ القراءات من <code>/motor/live.json</code> وترسل الأوامر إلى <code>/motor/command.json</code> كل ضغطة • حدّث <code>pdm_hub.py</code> لتفعيل استقبال الأوامر عن بُعد.
+  </div>
+
+  <script>
+    const MAX_POINTS = 40;
+    let demoMode = false;
+    let demoEstop = false;
+    let demoStep = 0;
+    let notifyEnabled = false;
+    let lastFaultKey = "";
+    let lastLogTime = 0;
+    let timerId = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function makeChart(canvasId, label, color, yMin, yMax) {
+      return new Chart(el(canvasId), {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [{
+            label,
+            data: [],
+            borderColor: color,
+            backgroundColor: color + "22",
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 200 },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 6 }, grid: { color: "#1e293b" } },
+            y: { min: yMin, max: yMax, ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+          }
+        }
+      });
+    }
+
+    const chartTemp = makeChart("chartTemp", "Temp °C", "#f59e0b", 0, 110);
+    const chartCurr = makeChart("chartCurr", "Current A", "#38bdf8", 0, 20);
+    const chartVib  = makeChart("chartVib",  "Vibration mm/s", "#a78bfa", 0, 10);
+    const chartRpm  = makeChart("chartRpm",  "RPM", "#10b981", 0, 1900);
+
+    function pushPoint(chart, label, val) {
+      chart.data.labels.push(label);
+      chart.data.datasets[0].data.push(val);
+      if (chart.data.labels.length > MAX_POINTS) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+      chart.update();
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 180);
+      } catch (_) {}
+    }
+
+    function setConnection(state, text) {
+      const dot = el("connDot");
+      dot.className = "dot" + (state === "live" ? " live" : state === "err" ? " err" : "");
+      el("connText").textContent = text;
+    }
+
+    async function sendCommand(action) {
+      const statusEl = el("cmdStatus");
+      if (demoMode) {
+        demoEstop = (action === "ESTOP");
+        statusEl.textContent = action === "ESTOP"
+          ? "🛑 تم تفعيل E-STOP (وضع Demo)."
+          : "🔄 تم تنفيذ RESET وعودة المحرك للعمل (وضع Demo).";
+        poll();
+        return;
+      }
+
+      const baseUrl = el("dbUrl").value.trim().replace(/\/+$/, "");
+      if (!baseUrl) {
+        statusEl.textContent = "⚠️ أدخل رابط Firebase أولاً.";
+        return;
+      }
+
+      statusEl.textContent = `جاري إرسال أمر ${action}...`;
+      try {
+        const res = await fetch(`${baseUrl}/motor/command.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, ts: Date.now() })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const t = new Date().toLocaleTimeString("en-GB", { hour12: false });
+        statusEl.textContent = action === "ESTOP"
+          ? `✅ تم إرسال أمر E-STOP بنجاح (${t}) — سيتم فصل المحرك خلال ثانية.`
+          : `✅ تم إرسال أمر RESET بنجاح (${t}) — سيتم فك القفل إذا كانت الحساسات آمنة.`;
+      } catch (err) {
+        statusEl.textContent = `❌ تعذّر إرسال الأمر (${err.message}). تأكد من صلاحية الكتابة في Firebase Rules.`;
+      }
+    }
+
+    function updateUI(d, sourceLabel) {
+      const temp = Number(d.temp_c ?? 0);
+      const curr = Number(d.current_a ?? 0);
+      const vib  = Number(d.vibration_mms ?? 0);
+      const rpm  = Number(d.rpm ?? 0);
+      const fan  = Number(d.fan ?? 0);
+      const estop = Number(d.estop ?? 0);
+      const faultId = Number(d.fault_id ?? 0);
+      const faultLabel = String(d.fault_label ?? (estop ? "E-STOP" : "Normal"));
+      const conf = Number(d.confidence ?? 0) * 100;
+      const anom = Number(d.anomaly ?? 0);
+      const timeStr = new Date().toLocaleTimeString("en-GB", { hour12: false });
+
+      el("valTemp").innerHTML = `${temp.toFixed(1)}<span class="kpi-unit">°C</span>`;
+      el("valCurr").innerHTML = `${curr.toFixed(1)}<span class="kpi-unit">A</span>`;
+      el("valVib").innerHTML  = `${vib.toFixed(1)}<span class="kpi-unit">mm/s</span>`;
+      el("valRpm").innerHTML  = `${Math.round(rpm)}<span class="kpi-unit">RPM</span>`;
+      el("valConf").innerHTML = `${conf.toFixed(1)}<span class="kpi-unit">%</span>`;
+      el("lastUpdate").textContent = `${sourceLabel} • ${timeStr}`;
+
+      el("barTemp").style.width = `${Math.min(100, (temp / 100) * 100)}%`;
+      el("barTemp").style.background = temp >= 85 ? "var(--red)" : temp >= 55 ? "var(--amber)" : "var(--green)";
+      el("barCurr").style.width = `${Math.min(100, (curr / 20) * 100)}%`;
+      el("barCurr").style.background = curr >= 16 ? "var(--red)" : curr >= 11 ? "var(--amber)" : "var(--blue)";
+      el("barVib").style.width = `${Math.min(100, (vib / 10) * 100)}%`;
+      el("barVib").style.background = vib >= 7.5 ? "var(--red)" : vib >= 4.5 ? "var(--amber)" : "var(--purple)";
+      el("barRpm").style.width = `${Math.min(100, (rpm / 1800) * 100)}%`;
+
+      const isDanger = estop === 1 || faultId !== 0;
+      const fb = el("faultBadge");
+      fb.textContent = faultLabel;
+      fb.className = "badge " + (estop ? "danger" : faultId !== 0 ? "warn" : "normal");
+
+      const fanB = el("fanBadge");
+      fanB.textContent = fan ? "ON (تبريد)" : "OFF";
+      fanB.className = "badge " + (fan ? "warn" : "normal");
+
+      const anomB = el("anomBadge");
+      anomB.textContent = estop ? "E-STOP ACTIVE" : anom ? "Anomaly Detected!" : "Normal";
+      anomB.className = "badge " + (estop ? "danger" : anom ? "warn" : "normal");
+
+      pushPoint(chartTemp, timeStr, temp);
+      pushPoint(chartCurr, timeStr, curr);
+      pushPoint(chartVib,  timeStr, vib);
+      pushPoint(chartRpm,  timeStr, rpm);
+
+      const banner = el("alertBanner");
+      if (isDanger) {
+        banner.classList.add("show");
+        el("alertText").textContent = estop ? "🛑 تم تفعيل إيقاف الطوارئ (E-STOP)!" : `⚠️ تنبيه عطل متوقع: ${faultLabel}`;
+        el("alertMeta").textContent = `T=${temp.toFixed(1)}°C | I=${curr.toFixed(1)}A | V=${vib.toFixed(1)} | RPM=${Math.round(rpm)}`;
+
+        const now = Date.now();
+        if (faultLabel !== lastFaultKey || now - lastLogTime > 8000) {
+          lastFaultKey = faultLabel;
+          lastLogTime = now;
+          addLogRow(timeStr, faultLabel, temp, curr, vib, rpm, conf, estop);
+          if (notifyEnabled) {
+            playBeep();
+            if ("Notification" in window && Notification.permission === "granted") {
+              new Notification(`Motor Alert: ${faultLabel}`, {
+                body: `T=${temp.toFixed(1)}°C | I=${curr.toFixed(1)}A | Vib=${vib.toFixed(1)} mm/s | RPM=${Math.round(rpm)}`
+              });
+            }
+          }
+        }
+      } else {
+        banner.classList.remove("show");
+        lastFaultKey = "";
+      }
+    }
+
+    function addLogRow(timeStr, label, t, i, v, rpm, conf, estop) {
+      const tbody = el("logBody");
+      if (tbody.querySelector(".empty-row")) tbody.innerHTML = "";
+      const tr = document.createElement("tr");
+      const cls = estop ? "danger" : "warn";
+      tr.innerHTML = `
+        <td class="num">${timeStr}</td>
+        <td><span class="badge ${cls}" style="font-size:0.78rem; padding:3px 9px;">${label}</span></td>
+        <td class="num">${t.toFixed(1)}</td>
+        <td class="num">${i.toFixed(1)}</td>
+        <td class="num">${v.toFixed(1)}</td>
+        <td class="num">${Math.round(rpm)}</td>
+        <td class="num">${conf.toFixed(1)}%</td>
+      `;
+      tbody.prepend(tr);
+      while (tbody.children.length > 25) tbody.removeChild(tbody.lastChild);
+    }
+
+    function nextDemoSample() {
+      if (demoEstop) {
+        return { temp_c: 44, current_a: 0.0, vibration_mms: 0.2, rpm: 0, fan: 1, estop: 1, fault_id: 0, fault_label: "E-STOP", confidence: 0.99, anomaly: 1 };
+      }
+      const phase = Math.floor(demoStep / 8) % 4;
+      demoStep++;
+      const jitter = (s) => (Math.random() - 0.5) * s;
+      if (phase === 0) return { temp_c: 42 + jitter(3), current_a: 6.4 + jitter(0.8), vibration_mms: 1.5 + jitter(0.4), rpm: 1490 + jitter(40), fan: 0, estop: 0, fault_id: 0, fault_label: "Normal", confidence: 0.99, anomaly: 0 };
+      if (phase === 1) return { temp_c: 61 + jitter(3), current_a: 14.3 + jitter(1.0), vibration_mms: 2.7 + jitter(0.5), rpm: 1170 + jitter(40), fan: 1, estop: 0, fault_id: 1, fault_label: "Overload", confidence: 0.98, anomaly: 1 };
+      if (phase === 2) return { temp_c: 80 + jitter(3), current_a: 8.2 + jitter(0.8), vibration_mms: 2.1 + jitter(0.4), rpm: 1380 + jitter(40), fan: 1, estop: 0, fault_id: 2, fault_label: "Overheating", confidence: 0.99, anomaly: 1 };
+      return { temp_c: 53 + jitter(3), current_a: 8.9 + jitter(0.9), vibration_mms: 6.6 + jitter(0.6), rpm: 1260 + jitter(60), fan: 0, estop: 0, fault_id: 3, fault_label: "Mechanical Fault", confidence: 0.97, anomaly: 1 };
+    }
+
+    async function poll() {
+      if (demoMode) {
+        setConnection("live", "Demo (محاكاة)");
+        updateUI(nextDemoSample(), "Demo");
+        return;
+      }
+
+      const baseUrl = el("dbUrl").value.trim().replace(/\/+$/, "");
+      if (!baseUrl) return;
+      try {
+        const res = await fetch(`${baseUrl}/motor/live.json`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data) {
+          setConnection("warn", "بانتظار رفع البيانات من pdm_hub.py");
+          return;
+        }
+        setConnection("live", "متصل بـ Firebase (لايف)");
+        updateUI(data, "Firebase");
+      } catch (err) {
+        setConnection("err", "خطأ اتصال — شغّل Demo أو راجع القواعد");
+      }
+    }
+
+    function startPolling() {
+      if (timerId) clearInterval(timerId);
+      poll();
+      timerId = setInterval(poll, 1000);
+    }
+
+    el("btnEstop").addEventListener("click", () => sendCommand("ESTOP"));
+    el("btnReset").addEventListener("click", () => sendCommand("RESET"));
+
+    el("btnApply").addEventListener("click", () => {
+      demoMode = false;
+      el("btnDemo").classList.remove("active");
+      startPolling();
+    });
+
+    el("btnDemo").addEventListener("click", () => {
+      demoMode = !demoMode;
+      el("btnDemo").classList.toggle("active", demoMode);
+      startPolling();
+    });
+
+    el("btnNotify").addEventListener("click", async () => {
+      notifyEnabled = !notifyEnabled;
+      if (notifyEnabled && "Notification" in window && Notification.permission === "default") {
+        await Notification.requestPermission();
+      }
+      el("btnNotify").classList.toggle("active", notifyEnabled);
+      el("btnNotify").textContent = notifyEnabled ? "🔔 الإشعارات مفعّلة" : "🔔 تفعيل الإشعارات";
+    });
+
+    el("btnClearLog").addEventListener("click", () => {
+      el("logBody").innerHTML = `<tr><td colspan="7" class="empty-row">تم مسح السجل — المراقبة مستمرة...</td></tr>`;
+    });
+
+    startPolling();
+  </script>
+</body>
+</html>
